@@ -4,6 +4,7 @@
 	"private": true,
 	"scripts": {
 		"dev": "wrangler dev --config wrangler-dev.toml",
+		"dev:rest": "node --experimental-loader ./scripts/node-esm-loader.mjs ./scripts/dev-remote-rest.mjs",
 		"test": "wrangler deploy --config wrangler-test.toml",
 		"deploy": "wrangler deploy",
 		"start": "wrangler dev"

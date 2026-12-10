@@ -16,6 +16,10 @@ const dbInit = {
 		await this.v3_4DB(c);
 		await this.v3_5DB(c);
 		await this.v3_6DB(c);
+		await this.v3_7DB(c);
+		await this.v3_8DB(c);
+		await this.v3_9DB(c);
+		await this.v3_10DB(c);
 		await userService.initAdmin(c);
 	},
 
@@ -129,6 +133,24 @@ const dbInit = {
 	},
 
 
+
+	async v3_10DB(c) {
+		try {
+			await c.env.db.batch([
+				c.env.db.prepare(`
+					CREATE INDEX IF NOT EXISTS idx_email_public_inbox_lookup
+					ON email(to_email COLLATE NOCASE, type, is_del, email_id DESC)
+				`),
+				c.env.db.prepare(`
+					CREATE INDEX IF NOT EXISTS idx_email_public_inbox_time
+					ON email(to_email COLLATE NOCASE, type, is_del, create_time, email_id DESC)
+				`)
+			]);
+		} catch (e) {
+			console.warn(`跳过公开收件箱索引创建：${e.message}`);
+		}
+	},
+
 	async v3_0DB(c) {
 		try {
 			await c.env.db.batch([
@@ -150,6 +172,75 @@ const dbInit = {
 			console.warn(`sql skip:${e.message}`);
 		}
 
+	},
+
+	async v3_7DB(c) {
+		try {
+			await c.env.db.batch([
+				c.env.db.prepare(`ALTER TABLE setting ADD COLUMN anonymous_receive_registered_user INTEGER NOT NULL DEFAULT 0;`),
+				c.env.db.prepare(`ALTER TABLE setting ADD COLUMN anonymous_receive_domains TEXT NOT NULL DEFAULT '';`)
+			]);
+		} catch (e) {
+			console.warn(`跳过字段：${e.message}`);
+		}
+
+		try {
+			await c.env.db.prepare(`ALTER TABLE setting ADD COLUMN anonymous_receive_refresh INTEGER NOT NULL DEFAULT 10;`).run();
+		} catch (e) {
+			console.warn(`跳过字段：${e.message}`);
+		}
+
+		try {
+			await c.env.db.batch([
+				c.env.db.prepare(`UPDATE setting SET anonymous_receive_registered_user = 0 WHERE anonymous_receive_registered_user IS NULL;`),
+				c.env.db.prepare(`UPDATE setting SET anonymous_receive_domains = '' WHERE anonymous_receive_domains IS NULL;`)
+			]);
+		} catch (e) {
+			console.warn(`跳过字段：${e.message}`);
+		}
+	},
+
+	async v3_8DB(c) {
+		try {
+			await c.env.db.batch([
+				c.env.db.prepare(`ALTER TABLE setting ADD COLUMN anonymous_receive INTEGER NOT NULL DEFAULT 0;`),
+				c.env.db.prepare(`ALTER TABLE setting ADD COLUMN anonymous_receive_count INTEGER NOT NULL DEFAULT 10;`),
+				c.env.db.prepare(`ALTER TABLE setting ADD COLUMN anonymous_receive_blacklist TEXT NOT NULL DEFAULT '';`)
+			]);
+		} catch (e) {
+			console.warn(`跳过字段：${e.message}`);
+		}
+
+		try {
+			await c.env.db.prepare(`ALTER TABLE setting ADD COLUMN anonymous_receive_refresh INTEGER NOT NULL DEFAULT 10;`).run();
+		} catch (e) {
+			console.warn(`跳过字段：${e.message}`);
+		}
+
+		try {
+			await c.env.db.batch([
+				c.env.db.prepare(`UPDATE setting SET anonymous_receive = 0 WHERE anonymous_receive IS NULL;`),
+				c.env.db.prepare(`UPDATE setting SET anonymous_receive_count = 10 WHERE anonymous_receive_count IS NULL;`),
+				c.env.db.prepare(`UPDATE setting SET anonymous_receive_refresh = 10 WHERE anonymous_receive_refresh IS NULL;`),
+				c.env.db.prepare(`UPDATE setting SET anonymous_receive_blacklist = '' WHERE anonymous_receive_blacklist IS NULL;`)
+			]);
+		} catch (e) {
+			console.warn(`跳过字段：${e.message}`);
+		}
+	},
+
+	async v3_9DB(c) {
+		try {
+			await c.env.db.prepare(`ALTER TABLE setting ADD COLUMN anonymous_receive_days INTEGER NOT NULL DEFAULT 0;`).run();
+		} catch (e) {
+			console.warn(`跳过字段：${e.message}`);
+		}
+
+		try {
+			await c.env.db.prepare(`UPDATE setting SET anonymous_receive_days = 0 WHERE anonymous_receive_days IS NULL;`).run();
+		} catch (e) {
+			console.warn(`跳过字段：${e.message}`);
+		}
 	},
 
 	async v2_8DB(c) {

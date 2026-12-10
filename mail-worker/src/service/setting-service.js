@@ -14,23 +14,69 @@ import { dbInit } from '../init/init';
 
 const settingService = {
 
+	async ensureAnonymousReceiveColumns(c) {
+		const statements = [
+			`ALTER TABLE setting ADD COLUMN anonymous_receive INTEGER NOT NULL DEFAULT 0;`,
+			`ALTER TABLE setting ADD COLUMN anonymous_receive_count INTEGER NOT NULL DEFAULT 10;`,
+			`ALTER TABLE setting ADD COLUMN anonymous_receive_days INTEGER NOT NULL DEFAULT 0;`,
+			`ALTER TABLE setting ADD COLUMN anonymous_receive_refresh INTEGER NOT NULL DEFAULT 10;`,
+			`ALTER TABLE setting ADD COLUMN anonymous_receive_blacklist TEXT NOT NULL DEFAULT '';`,
+			`ALTER TABLE setting ADD COLUMN anonymous_receive_registered_user INTEGER NOT NULL DEFAULT 0;`,
+			`ALTER TABLE setting ADD COLUMN anonymous_receive_domains TEXT NOT NULL DEFAULT '';`
+		];
+
+		for (const sql of statements) {
+			try {
+				await c.env.db.prepare(sql).run();
+			} catch (e) {
+				if (!/duplicate column name|already exists/i.test(e.message || '')) {
+					throw e;
+				}
+			}
+		}
+	},
+
+	normalize(settingRow) {
+		if (!settingRow) {
+			return settingRow;
+		}
+		settingRow.anonymousReceive = settingRow.anonymousReceive ?? settingConst.anonymousReceive.OPEN;
+		settingRow.anonymousReceiveCount = settingRow.anonymousReceiveCount ?? 10;
+		settingRow.anonymousReceiveDays = settingRow.anonymousReceiveDays ?? 0;
+		settingRow.anonymousReceiveRefresh = settingRow.anonymousReceiveRefresh ?? 10;
+		settingRow.anonymousReceiveBlacklist = settingRow.anonymousReceiveBlacklist ?? '';
+		settingRow.anonymousReceiveRegisteredUser = settingRow.anonymousReceiveRegisteredUser ?? settingConst.anonymousReceive.OPEN;
+		settingRow.anonymousReceiveDomains = settingRow.anonymousReceiveDomains ?? '';
+		return settingRow;
+	},
+
 	async refresh(c) {
-		const settingRow = await orm(c).select().from(setting).get();
+		let settingRow;
+		try {
+			settingRow = await orm(c).select().from(setting).get();
+		} catch (e) {
+			if (!/anonymous_receive/i.test(e.message || '')) {
+				throw e;
+			}
+			await this.ensureAnonymousReceiveColumns(c);
+			settingRow = await orm(c).select().from(setting).get();
+		}
 		settingRow.resendTokens = JSON.parse(settingRow.resendTokens);
-		settingRow.r2Domain = '';
-		settingRow.version = constant.SETTING_VERSION;
-		await c.env.kv.put(KvConst.SETTING, JSON.stringify(settingRow));
-		return this.load(c, settingRow);
+		const normalized = this.normalize(settingRow);
+		normalized.r2Domain = '';
+		normalized.version = constant.SETTING_VERSION;
+		await c.env.kv.put(KvConst.SETTING, JSON.stringify(normalized));
+		return this.load(c, normalized);
 	},
 
 	async query(c) {
 
 		const current = c.get?.('setting');
 		if (current?.version === constant.SETTING_VERSION) {
-			return current;
+			return this.normalize(current);
 		}
 
-		const setting = await c.env.kv.get(KvConst.SETTING, { type: 'json' });
+		const setting = this.normalize(await c.env.kv.get(KvConst.SETTING, { type: 'json' }));
 
 		if (setting?.version !== constant.SETTING_VERSION) {
 			await dbInit.init(c);
@@ -123,6 +169,18 @@ const settingService = {
 	},
 
 	async set(c, params) {
+		if (
+			params.anonymousReceive !== undefined ||
+			params.anonymousReceiveCount !== undefined ||
+			params.anonymousReceiveDays !== undefined ||
+			params.anonymousReceiveRefresh !== undefined ||
+			params.anonymousReceiveBlacklist !== undefined ||
+			params.anonymousReceiveRegisteredUser !== undefined ||
+			params.anonymousReceiveDomains !== undefined
+		) {
+			await this.ensureAnonymousReceiveColumns(c);
+		}
+
 		const settingData = await this.query(c);
 		let resendTokens = { ...settingData.resendTokens, ...params.resendTokens };
 		Object.keys(resendTokens).forEach(domain => {
@@ -141,6 +199,28 @@ const settingService = {
 			params.webhookUrl = domainUtils.toOssDomain(params.webhookUrl) || '';
 		}
 
+		if (params.anonymousReceiveCount !== undefined) {
+			const count = Number(params.anonymousReceiveCount);
+			params.anonymousReceiveCount = count === -1 ? -1 : Math.min(Math.max(Number.isNaN(count) ? 10 : count, 0), 50);
+		}
+
+		if (params.anonymousReceiveDays !== undefined) {
+			const days = Number(params.anonymousReceiveDays);
+			params.anonymousReceiveDays = Math.min(Math.max(Number.isNaN(days) ? 0 : days, 0), 365);
+		}
+
+		if (params.anonymousReceiveBlacklist !== undefined) {
+			params.anonymousReceiveBlacklist = Array.isArray(params.anonymousReceiveBlacklist)
+				? params.anonymousReceiveBlacklist + ''
+				: String(params.anonymousReceiveBlacklist);
+		}
+
+		if (params.anonymousReceiveDomains !== undefined) {
+			params.anonymousReceiveDomains = Array.isArray(params.anonymousReceiveDomains)
+				? params.anonymousReceiveDomains + ''
+				: String(params.anonymousReceiveDomains);
+		}
+
 		params.resendTokens = JSON.stringify(resendTokens);
 
 		if (params.autoRefresh !== undefined) {
@@ -152,6 +232,24 @@ const settingService = {
 		}
 
 		await orm(c).update(setting).set({ ...params }).returning().get();
+		if (params.anonymousReceiveCount !== undefined) {
+			await c.env.db
+				.prepare('UPDATE setting SET anonymous_receive_count = ?')
+				.bind(params.anonymousReceiveCount)
+				.run();
+		}
+		if (params.anonymousReceiveDays !== undefined) {
+			await c.env.db
+				.prepare('UPDATE setting SET anonymous_receive_days = ?')
+				.bind(params.anonymousReceiveDays)
+				.run();
+		}
+		if (params.anonymousReceiveBlacklist !== undefined) {
+			await c.env.db
+				.prepare('UPDATE setting SET anonymous_receive_blacklist = ?')
+				.bind(params.anonymousReceiveBlacklist)
+				.run();
+		}
 		await this.refresh(c);
 	},
 
@@ -219,6 +317,14 @@ const settingService = {
 			manyEmail: settingRow.manyEmail,
 			addEmail: settingRow.addEmail,
 			autoRefresh: settingRow.autoRefresh,
+			anonymousReceive: settingRow.anonymousReceive,
+			anonymousReceiveCount: settingRow.anonymousReceiveCount,
+			anonymousReceiveDays: settingRow.anonymousReceiveDays,
+			anonymousReceiveRefresh: settingRow.anonymousReceiveRefresh,
+			anonymousReceiveRegisteredUser: settingRow.anonymousReceiveRegisteredUser,
+			anonymousReceiveDomains: settingRow.anonymousReceiveDomains
+				? settingRow.anonymousReceiveDomains.split(',').filter(Boolean).map(item => item.startsWith('@') ? item : `@${item}`)
+				: settingRow.domainList,
 			addEmailVerify: settingRow.addEmailVerify,
 			registerVerify: settingRow.registerVerify,
 			loginVerify: settingRow.loginVerify,

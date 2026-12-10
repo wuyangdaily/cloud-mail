@@ -58,6 +58,12 @@
             <Icon v-else :icon="p.icon" width="18" height="18" style="margin-right: 10px" />
             {{ p.label }}
           </el-button>
+          <div v-if="anonymousReceiveEnabled" class="public-inbox-link">
+            <span>{{ $t('anonymousReceiveLoginHint') }}</span>
+            <el-link type="primary" :underline="false" @click="openPublicInbox">
+              {{ $t('anonymousReceiveLoginLink') }}
+            </el-link>
+          </div>
         </div>
         <div v-show="show !== 'login'">
           <el-input :class="!hideLoginDomain ? 'email-input' : ''" v-model="registerForm.email" type="text" :placeholder="$t('emailAccount')"
@@ -317,6 +323,7 @@ const loginOpacity = computed(() => {
 })
 
 const hideLoginDomain = computed(() => settingStore.settings.loginDomain === 1)
+const anonymousReceiveEnabled = computed(() => settingStore.settings.anonymousReceive === 0)
 
 const background = computed(() => {
 
@@ -356,6 +363,10 @@ const loginFns = {
   linuxdo: oauthLinuxDoLogin,
   github: oauthGithubLogin,
   google: oauthGoogleLogin,
+}
+
+function openPublicInbox() {
+  router.push('/public-inbox')
 }
 
 oauthGetUser();
@@ -721,6 +732,16 @@ function submitRegister() {
       color: var(--login-switch-color);
       cursor: pointer;
     }
+  }
+
+  .public-inbox-link {
+    margin-top: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    font-size: 13px;
+    color: var(--el-text-color-secondary);
   }
 
   :deep(.el-input__wrapper) {

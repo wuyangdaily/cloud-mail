@@ -1374,6 +1374,394 @@ const emailService = {
 		return list;
 	},
 
+	publicInboxEmail(emailAddress) {
+		const address = (emailAddress || '').trim().toLowerCase();
+
+		if (!verifyUtils.isEmail(address)) {
+			throw new BizError(t('notEmail'));
+		}
+
+		return address;
+	},
+
+	publicInboxBlockRules(setting) {
+		return (setting.anonymousReceiveBlacklist || '')
+			.split(',')
+			.map(item => item.trim().toLowerCase())
+			.filter(Boolean);
+	},
+
+	publicInboxDomains(value) {
+		return Array.from(new Set(
+			(Array.isArray(value) ? value : String(value || '').split(','))
+				.map(item => String(item || '').trim().toLowerCase())
+				.map(item => item.startsWith('@') ? item.slice(1) : item)
+				.filter(Boolean)
+		));
+	},
+
+	publicInboxAllowedDomains(setting) {
+		const availableDomains = this.publicInboxDomains(setting.domainList || []);
+		const selectedDomains = this.publicInboxDomains(setting.anonymousReceiveDomains || '');
+		const domains = selectedDomains.length ? selectedDomains : availableDomains;
+
+		if (!availableDomains.length) {
+			return domains;
+		}
+
+		return domains.filter(domain => availableDomains.includes(domain));
+	},
+
+	publicInboxDomainAllowed(setting, address) {
+		const domains = this.publicInboxAllowedDomains(setting);
+		return domains.includes(emailUtils.getDomain(address).toLowerCase());
+	},
+
+	publicInboxWildcardToRegExp(rule) {
+		return new RegExp('^' + rule
+			.replace(/[|\\{}()[\]^$+.,]/g, '\\$&')
+			.replace(/\*/g, '.*')
+			.replace(/\?/g, '.') + '$', 'i');
+	},
+
+	publicInboxRuleMatches(address, rule) {
+		if (!rule.includes('*') && !rule.includes('?')) {
+			return address === rule;
+		}
+		return this.publicInboxWildcardToRegExp(rule).test(address);
+	},
+
+	publicInboxSqlLikePattern(rule) {
+		return rule
+			.replace(/\\/g, '\\\\')
+			.replace(/%/g, '\\%')
+			.replace(/_/g, '\\_')
+			.replace(/\*/g, '%')
+			.replace(/\?/g, '_');
+	},
+
+	async publicInboxAccess(c, address) {
+		const setting = await settingService.query(c);
+
+		if (Number(setting.anonymousReceive) !== settingConst.anonymousReceive.OPEN) {
+			throw new BizError(t('anonymousReceiveClosed'), 403);
+		}
+
+		if (!this.publicInboxDomainAllowed(setting, address)) {
+			return { limit: 0, blocked: true };
+		}
+
+		if (this.publicInboxBlockRules(setting).some(rule => this.publicInboxRuleMatches(address, rule))) {
+			return { limit: 0, blocked: true };
+		}
+
+		const allowRegisteredUser = Number(setting.anonymousReceiveRegisteredUser) === settingConst.anonymousReceive.OPEN;
+
+		let limit = Number(setting.anonymousReceiveCount);
+		if (limit === -1) {
+			limit = -1;
+		} else {
+			if (Number.isNaN(limit)) {
+				limit = 10;
+			}
+
+			if (limit < 0) {
+				limit = -1;
+			}
+			if (limit > 50) {
+				limit = 50;
+			}
+		}
+
+		let days = Number(setting.anonymousReceiveDays);
+		if (Number.isNaN(days) || days < 0) {
+			days = 0;
+		}
+		if (days > 365) {
+			days = 365;
+		}
+
+		return { limit, days, allowRegisteredUser };
+	},
+
+	publicInboxScopeWhere(address, access = {}) {
+		const conditions = [this.publicInboxWhere(address, access)];
+		if (access.days > 0) {
+			const cutoffTime = dayjs().subtract(access.days, 'day').format('YYYY-MM-DD HH:mm:ss');
+			conditions.push(gte(email.createTime, cutoffTime));
+		}
+		return and(...conditions);
+	},
+
+	publicInboxWhere(address, access = {}) {
+		const baseConditions = [
+			sql`${email.toEmail} COLLATE NOCASE = ${address}`,
+			eq(email.type, emailConst.type.RECEIVE),
+			eq(email.isDel, isDel.NORMAL),
+			ne(email.status, emailConst.status.SAVING)
+		];
+
+		if (access.allowRegisteredUser === false) {
+			return and(...baseConditions, eq(email.accountId, 0));
+		}
+
+		return and(
+			...baseConditions,
+			or(
+				eq(email.accountId, 0),
+				and(
+					sql`${account.email} COLLATE NOCASE = ${address}`,
+					eq(account.isDel, isDel.NORMAL)
+				)
+			)
+		);
+	},
+
+	async publicInboxScope(c, address) {
+		const { limit, days, blocked = false, allowRegisteredUser = true } = await this.publicInboxAccess(c, address);
+		const access = { allowRegisteredUser, days };
+		const where = this.publicInboxScopeWhere(address, access);
+
+		if (blocked || limit === 0) {
+			return {
+				limit,
+				days,
+				blocked,
+				allowRegisteredUser,
+				where,
+				cutoffEmailId: 0,
+				total: 0
+			};
+		}
+
+		if (limit === -1) {
+			const totalRow = await orm(c).select({ total: count() }).from(email)
+				.leftJoin(account, eq(account.accountId, email.accountId))
+				.where(where)
+				.get();
+
+			return {
+				limit,
+				days,
+				allowRegisteredUser,
+				where,
+				cutoffEmailId: 0,
+				total: totalRow.total
+			};
+		}
+
+		const latestList = await orm(c).select({
+			emailId: email.emailId
+		}).from(email)
+			.leftJoin(account, eq(account.accountId, email.accountId))
+			.where(where)
+			.orderBy(desc(email.emailId))
+			.limit(limit)
+			.all();
+
+		if (latestList.length === 0) {
+			return {
+				limit,
+				days,
+				allowRegisteredUser,
+				where,
+				cutoffEmailId: 0,
+				total: 0
+			};
+		}
+
+		const cutoffEmailId = latestList.at(-1).emailId;
+		const totalRow = await orm(c).select({ total: count() }).from(email)
+			.leftJoin(account, eq(account.accountId, email.accountId))
+			.where(and(where, gte(email.emailId, cutoffEmailId)))
+			.get();
+
+		return {
+			limit,
+			days,
+			allowRegisteredUser,
+			where,
+			cutoffEmailId,
+			total: totalRow.total
+		};
+	},
+
+	async publicInboxList(c, params) {
+		let { address, emailId, timeSort, size } = params;
+		address = this.publicInboxEmail(address);
+		const scope = await this.publicInboxScope(c, address);
+
+		if (scope.blocked || scope.limit === 0) {
+			return {
+				list: [],
+				total: 0,
+				latestEmail: { emailId: 0 }
+			};
+		}
+
+		const maxSize = scope.limit > 0 ? scope.limit : 50;
+		size = Number(size);
+		if (!size || size < 1) {
+			size = maxSize;
+		}
+		if (size > maxSize) {
+			size = maxSize;
+		}
+		emailId = Number(emailId);
+		timeSort = Number(timeSort);
+
+		if (!emailId) {
+			emailId = timeSort ? 0 : 9999999999;
+		}
+
+		const conditions = and(
+			scope.where,
+			gte(email.emailId, scope.cutoffEmailId || 0),
+			timeSort ? gt(email.emailId, emailId) : lt(email.emailId, emailId)
+		);
+
+		const query = orm(c).select({
+			emailId: email.emailId,
+			sendEmail: email.sendEmail,
+			name: email.name,
+			subject: email.subject,
+			code: email.code,
+			text: email.text,
+			toEmail: email.toEmail,
+			toName: email.toName,
+			recipient: email.recipient,
+			type: email.type,
+			status: email.status,
+			unread: email.unread,
+			createTime: email.createTime,
+			isDel: email.isDel
+		}).from(email).leftJoin(account, eq(account.accountId, email.accountId)).where(conditions);
+
+		if (timeSort) {
+			query.orderBy(asc(email.emailId));
+		} else {
+			query.orderBy(desc(email.emailId));
+		}
+
+		const list = await query.limit(size).all();
+		const latestEmail = await orm(c).select({
+			emailId: email.emailId
+		}).from(email)
+			.leftJoin(account, eq(account.accountId, email.accountId))
+			.where(and(scope.where, gte(email.emailId, scope.cutoffEmailId || 0)))
+			.orderBy(desc(email.emailId)).limit(1).get();
+
+		await this.emailAddAtt(c, list);
+
+		return {
+			list,
+			total: scope.total,
+			latestEmail: latestEmail || { emailId: 0 }
+		};
+	},
+
+	async publicInboxLatest(c, params) {
+		const address = this.publicInboxEmail(params.address);
+		const scope = await this.publicInboxScope(c, address);
+		const emailId = Number(params.emailId) || 0;
+
+		if (scope.blocked || scope.limit === 0) {
+			return [];
+		}
+
+		const query = orm(c).select({
+			emailId: email.emailId,
+			sendEmail: email.sendEmail,
+			name: email.name,
+			subject: email.subject,
+			code: email.code,
+			text: email.text,
+			toEmail: email.toEmail,
+			toName: email.toName,
+			recipient: email.recipient,
+			type: email.type,
+			status: email.status,
+			unread: email.unread,
+			createTime: email.createTime,
+			isDel: email.isDel
+		}).from(email)
+			.leftJoin(account, eq(account.accountId, email.accountId))
+			.where(and(scope.where, gte(email.emailId, scope.cutoffEmailId || 0), gt(email.emailId, emailId)))
+			.orderBy(desc(email.emailId));
+
+		const list = await (scope.limit > 0 ? query.limit(scope.limit) : query).all();
+
+		await this.emailAddAtt(c, list);
+
+		return list;
+	},
+
+	async publicInboxRandom(c) {
+		const setting = await settingService.query(c);
+
+		if (Number(setting.anonymousReceive) !== settingConst.anonymousReceive.OPEN) {
+			throw new BizError(t('anonymousReceiveClosed'), 403);
+		}
+
+		if (Number(setting.anonymousReceiveRegisteredUser) !== settingConst.anonymousReceive.OPEN) {
+			return { address: '' };
+		}
+
+		const conditions = [eq(account.isDel, isDel.NORMAL)];
+		const domains = this.publicInboxAllowedDomains(setting);
+		if (domains.length) {
+			conditions.push(or(...domains.map(domain => sql`${account.email} COLLATE NOCASE LIKE ${`%@${domain}`}`)));
+		}
+		for (const rule of this.publicInboxBlockRules(setting)) {
+			if (rule.includes('*') || rule.includes('?')) {
+				conditions.push(sql`${account.email} COLLATE NOCASE NOT LIKE ${this.publicInboxSqlLikePattern(rule)} ESCAPE '\\'`);
+			} else {
+				conditions.push(sql`${account.email} COLLATE NOCASE != ${rule}`);
+			}
+		}
+
+		const row = await orm(c).select({
+			address: account.email
+		}).from(account)
+			.where(and(...conditions))
+			.orderBy(sql`RANDOM()`)
+			.limit(1)
+			.get();
+
+		return {
+			address: row?.address || ''
+		};
+	},
+
+	async publicInboxDetail(c, params) {
+		const address = this.publicInboxEmail(params.address);
+		const scope = await this.publicInboxScope(c, address);
+		const emailId = Number(params.emailId);
+
+		if (scope.blocked || scope.limit === 0) {
+			return null;
+		}
+
+		if (!emailId) {
+			throw new BizError(t('notExistEmailReply'));
+		}
+
+		const emailRow = await orm(c).select({
+			...email
+		}).from(email)
+			.leftJoin(account, eq(account.accountId, email.accountId))
+			.where(and(scope.where, gte(email.emailId, scope.cutoffEmailId || 0), eq(email.emailId, emailId)))
+			.get();
+
+		if (!emailRow) {
+			throw new BizError(t('notExistEmailReply'), 404);
+		}
+
+		await this.emailAddAtt(c, [emailRow]);
+
+		return emailRow;
+	},
+
 	async emailAddAtt(c, list) {
 
 		const emailIds = list.map(item => item.emailId);

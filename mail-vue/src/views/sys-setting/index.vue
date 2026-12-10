@@ -262,6 +262,135 @@
             </div>
           </div>
 
+          <!-- Anonymous Inbox Settings Card -->
+          <div class="settings-card">
+            <div class="card-title">{{ $t('anonymousReceive') }}</div>
+            <div class="card-content">
+              <div class="setting-item">
+                <div>
+                  <span>{{ $t('anonymousReceive') }}</span>
+                  <el-tooltip effect="dark" :content="$t('anonymousReceiveDesc')">
+                    <Icon class="warning" icon="fe:warning" width="18" height="18"/>
+                  </el-tooltip>
+                </div>
+                <div>
+                  <el-switch @change="change" :before-change="beforeChange" :active-value="0" :inactive-value="1"
+                             v-model="setting.anonymousReceive"/>
+                </div>
+              </div>
+              <div class="setting-item">
+                <div>
+                  <span>{{ $t('anonymousReceiveCount') }}</span>
+                  <el-tooltip effect="dark" :content="$t('anonymousReceiveCountDesc')">
+                    <Icon class="warning" icon="fe:warning" width="18" height="18"/>
+                  </el-tooltip>
+                </div>
+                <div>
+                  <el-input-number
+                      v-model="anonymousReceiveCount"
+                      :min="-1"
+                      :max="50"
+                      size="small"
+                      @change="saveAnonymousReceiveCount"
+                  />
+                </div>
+              </div>
+              <div class="setting-item">
+                <div>
+                  <span>{{ $t('anonymousReceiveDays') }}</span>
+                  <el-tooltip effect="dark" :content="$t('anonymousReceiveDaysDesc')">
+                    <Icon class="warning" icon="fe:warning" width="18" height="18"/>
+                  </el-tooltip>
+                </div>
+                <div>
+                  <el-input-number
+                      v-model="anonymousReceiveDays"
+                      :min="0"
+                      :max="365"
+                      size="small"
+                      @change="saveAnonymousReceiveDays"
+                  />
+                </div>
+              </div>
+              <div class="setting-item">
+                <div>
+                  <span>{{ $t('anonymousReceiveRegisteredUser') }}</span>
+                  <el-tooltip effect="dark" :content="$t('anonymousReceiveRegisteredUserDesc')">
+                    <Icon class="warning" icon="fe:warning" width="18" height="18"/>
+                  </el-tooltip>
+                </div>
+                <div>
+                  <el-switch @change="change" :before-change="beforeChange" :active-value="0" :inactive-value="1"
+                             v-model="setting.anonymousReceiveRegisteredUser"/>
+                </div>
+              </div>
+              <div class="setting-item">
+                <div>
+                  <span>{{ $t('anonymousReceiveRefresh') }}</span>
+                  <el-tooltip effect="dark" :content="$t('anonymousReceiveRefreshDesc')">
+                    <Icon class="warning" icon="fe:warning" width="18" height="18"/>
+                  </el-tooltip>
+                </div>
+                <div>
+                  <el-select
+                      @change="change"
+                      :style="`width: ${ locale === 'en' ? 100 : 80 }px;`"
+                      v-model="setting.anonymousReceiveRefresh"
+                      placeholder="Select"
+                  >
+                    <el-option
+                        v-for="item in authRefreshOptions"
+                        :key="item.value"
+                        :label="item.label"
+                        :value="item.value"
+                    />
+                  </el-select>
+                </div>
+              </div>
+              <div class="setting-item">
+                <div>
+                  <span>{{ $t('anonymousReceiveDomains') }}</span>
+                  <el-tooltip effect="dark" :content="$t('anonymousReceiveDomainsDesc')">
+                    <Icon class="warning" icon="fe:warning" width="18" height="18"/>
+                  </el-tooltip>
+                </div>
+                <div>
+                  <el-select
+                      v-model="anonymousReceiveDomains"
+                      multiple
+                      collapse-tags
+                      collapse-tags-tooltip
+                      size="small"
+                      style="width: 220px"
+                      :placeholder="$t('select')"
+                      @change="saveAnonymousReceiveDomains"
+                  >
+                    <el-option
+                        v-for="item in anonymousReceiveDomainOptions"
+                        :key="item"
+                        :label="item"
+                        :value="item"
+                    />
+                  </el-select>
+                </div>
+              </div>
+              <div class="setting-item">
+                <div>
+                  <span>{{ $t('anonymousReceiveBlacklist') }}</span>
+                  <el-tooltip effect="dark" :content="$t('anonymousReceiveBlacklistDesc')">
+                    <Icon class="warning" icon="fe:warning" width="18" height="18"/>
+                  </el-tooltip>
+                </div>
+                <div class="forward">
+                  <el-button class="opt-button" style="margin-top: 0" @click="openAnonymousReceiveBlacklist" size="small"
+                             type="primary">
+                    <Icon icon="fluent:settings-48-regular" width="16" height="16"/>
+                  </el-button>
+                </div>
+              </div>
+            </div>
+          </div>
+
           <!-- Object Storage Card -->
           <div class="settings-card">
             <div class="card-title">{{ $t('oss') }}</div>
@@ -905,6 +1034,26 @@ Authorization: &lt;secret&gt;</pre>
         </el-form>
         <el-button type="primary" style="width: 100%;" :loading="settingLoading" @click="saveAutoClean">{{ $t('save') }}</el-button>
       </el-dialog>
+      <el-dialog v-model="anonymousReceiveBlacklistShow" class="forward-dialog" @closed="resetAnonymousReceiveBlacklist">
+        <template #header>
+          <div class="forward-head">
+            <span class="forward-set-title">{{ $t('anonymousReceiveBlacklist') }}</span>
+            <el-tooltip effect="dark" :content="$t('anonymousReceiveBlacklistDesc')">
+              <Icon class="warning" icon="fe:warning" width="18" height="18"/>
+            </el-tooltip>
+          </div>
+        </template>
+        <el-form>
+          <el-form-item :label="t('anonymousReceiveBlacklistInputDesc')" label-position="top">
+            <el-input
+                v-model="anonymousReceiveBlacklistText"
+                type="textarea"
+                :autosize="{ minRows: 3, maxRows: 6 }"
+                :placeholder="$t('anonymousReceiveBlacklistInputDesc')" />
+          </el-form-item>
+        </el-form>
+        <el-button type="primary" style="width: 100%;" :loading="settingLoading" @click="saveAnonymousReceiveBlacklist">{{ $t('save') }}</el-button>
+      </el-dialog>
       <el-dialog v-model="aiCodeFilterShow" class="forward-dialog" @closed="resetAiCodeFilter">
         <template #header>
           <div class="forward-head">
@@ -926,7 +1075,7 @@ Authorization: &lt;secret&gt;</pre>
 </template>
 
 <script setup>
-import {computed, defineOptions, nextTick, reactive, ref} from "vue";
+import {computed, defineOptions, nextTick, onUnmounted, reactive, ref, watch} from "vue";
 import {deleteBackground, setBackground, setBlackList, settingQuery, settingSet} from "@/request/setting.js";
 import {useSettingStore} from "@/store/setting.js";
 import {useUiStore} from "@/store/ui.js";
@@ -961,6 +1110,7 @@ const editTitleShow = ref(false)
 const resendTokenFormShow = ref(false)
 const blackFormShow = ref(false)
 const autoCleanShow = ref(false)
+const anonymousReceiveBlacklistShow = ref(false)
 const aiCodeFilterShow = ref(false)
 const turnstileShow = ref(false)
 const tgSettingShow = ref(false)
@@ -987,7 +1137,25 @@ const showSetBackground = ref(false)
 let regVerifyCount = ref(1)
 const loginVerifyCount = ref(1)
 let addVerifyCount = ref(1)
+const anonymousReceiveCount = ref(10)
+const anonymousReceiveDays = ref(0)
+const anonymousReceiveDomains = ref([])
+const saveAnonymousReceiveSettings = debounce(() => {
+  if (!settingReady.value) return
+
+  const count = normalizeAnonymousReceiveCount(anonymousReceiveCount.value)
+  const days = normalizeAnonymousReceiveDays(anonymousReceiveDays.value)
+  backup = JSON.stringify(setting.value)
+  setting.value.anonymousReceiveCount = count
+  setting.value.anonymousReceiveDays = days
+  editSetting({anonymousReceiveCount: count, anonymousReceiveDays: days}, false)
+}, 400, {
+  leading: false,
+  trailing: true
+})
 let backup = '{}'
+let queuedSettingForm = null
+let queuedSettingRefreshStatus = false
 const addS3Show = ref(false)
 const addVerifyCountShow = ref(false)
 const regVerifyCountShow = ref(false)
@@ -1046,7 +1214,21 @@ const blackListForm = ref({
   blackContent: [],
   blackFrom: []
 })
+const anonymousReceiveBlacklistText = ref('')
 const aiCodeFilter = ref([])
+
+const anonymousReceiveDomainOptions = computed(() => {
+  return Array.isArray(settingStore.domainList) ? settingStore.domainList : []
+})
+
+const authRefreshOptions = computed(() => [
+  {label: t('disable'), value: 0},
+  {label: '3s', value: 3},
+  {label: '5s', value: 5},
+  {label: '10s', value: 10},
+  {label: '15s', value: 15},
+  {label: '20s', value: 20},
+])
 
 const tgChatId = ref([])
 const customDomain = ref('')
@@ -1084,6 +1266,11 @@ const tgMsgToOption = [{label: t('show'), value: 'show'}, {label: t('hide'), val
 const tgMsgTextOption = [{label: t('show'), value: 'show'}, {label: t('hide'), value: 'hide'}]
 const tgMsgLabelWidth = computed(() => locale.value === 'en' ? '120px' : '100px');
 
+watch([anonymousReceiveCount, anonymousReceiveDays], () => {
+  if (!settingReady.value) return
+  saveAnonymousReceiveSettings()
+})
+
 getSettings()
 getUpdate()
 
@@ -1105,10 +1292,14 @@ function getSettings() {
     addVerifyCount.value = setting.value.addVerifyCount
     regVerifyCount.value = setting.value.regVerifyCount
     loginVerifyCount.value = setting.value.loginVerifyCount
+    anonymousReceiveCount.value = normalizeAnonymousReceiveCount(setting.value.anonymousReceiveCount)
+    anonymousReceiveDays.value = normalizeAnonymousReceiveDays(setting.value.anonymousReceiveDays)
+    resetAnonymousReceiveDomains()
     resetNoticeForm()
     resetAddS3Form()
     resetEmailPrefix()
     resetBlackList()
+    resetAnonymousReceiveBlacklist()
     resetAiCodeFilter()
     nextTick(() => {
       settingReady.value = true
@@ -1449,6 +1640,10 @@ function resetAutoClean() {
       : []
 }
 
+function resetAnonymousReceiveBlacklist() {
+  anonymousReceiveBlacklistText.value = setting.value.anonymousReceiveBlacklist || ''
+}
+
 function resetAiCodeFilter() {
   aiCodeFilter.value = setting.value.aiCodeFilter ? setting.value.aiCodeFilter.split(',') : []
 }
@@ -1497,6 +1692,89 @@ function saveBlackList() {
   }).finally(() => {
     settingLoading.value = false;
   })
+}
+
+function saveAnonymousReceiveBlacklist() {
+  const rules = normalizeAnonymousReceiveBlockRules(anonymousReceiveBlacklistText.value)
+  const value = rules + ''
+  anonymousReceiveBlacklistText.value = value
+  backup = JSON.stringify(setting.value)
+  setting.value.anonymousReceiveBlacklist = value
+  editSetting({anonymousReceiveBlacklist: value}, true)
+}
+
+function saveAnonymousReceiveCount(value) {
+  const count = normalizeAnonymousReceiveCount(value ?? anonymousReceiveCount.value)
+  anonymousReceiveCount.value = count
+  saveAnonymousReceiveSettings()
+}
+
+function saveAnonymousReceiveDays(value) {
+  const days = normalizeAnonymousReceiveDays(value ?? anonymousReceiveDays.value)
+  anonymousReceiveDays.value = days
+  saveAnonymousReceiveSettings()
+}
+
+function saveAnonymousReceiveDomains(value) {
+  const domains = normalizeAnonymousReceiveDomains(value)
+  if (!domains.length) {
+    anonymousReceiveDomains.value = normalizeAnonymousReceiveDomains(setting.value.anonymousReceiveDomains)
+    ElMessage({
+      message: t('anonymousReceiveDomainsDesc'),
+      type: 'warning',
+      plain: true
+    })
+    return
+  }
+
+  anonymousReceiveDomains.value = domains
+  backup = JSON.stringify(setting.value)
+  setting.value.anonymousReceiveDomains = domains + ''
+  editSetting({anonymousReceiveDomains: domains + ''}, false)
+}
+
+function normalizeAnonymousReceiveBlockRules(value) {
+  return Array.from(new Set(
+      String(value || '')
+          .split(/[,，\n]/)
+          .map(normalizeAnonymousReceiveBlockRule)
+          .filter(Boolean)
+  ))
+}
+
+function normalizeAnonymousReceiveBlockRule(rule) {
+  const normalized = String(rule || '').trim().toLowerCase()
+  if (!normalized || /\s/.test(normalized)) {
+    return ''
+  }
+  if (isEmail(normalized) || normalized.includes('*') || normalized.includes('?')) {
+    return normalized
+  }
+  if (normalized.startsWith('@')) {
+    return `*${normalized}`
+  }
+  if (/^[a-z0-9.-]+\.[a-z]{2,}$/i.test(normalized)) {
+    return `*@${normalized}`
+  }
+  return ''
+}
+
+function resetAnonymousReceiveDomains() {
+  anonymousReceiveDomains.value = normalizeAnonymousReceiveDomains(setting.value.anonymousReceiveDomains)
+}
+
+function normalizeAnonymousReceiveDomains(value) {
+  const options = anonymousReceiveDomainOptions.value
+  const selected = Array.isArray(value) ? value : String(value || '').split(/[,，]/)
+  const normalized = selected
+      .map(item => String(item || '').trim().toLowerCase())
+      .map(item => item ? (item.startsWith('@') ? item : `@${item}`) : '')
+      .filter(Boolean)
+  const unique = Array.from(new Set(normalized))
+      .map(item => options.find(option => option.toLowerCase() === item) || '')
+      .filter(Boolean)
+
+  return unique.length ? unique : [...options]
 }
 
 function banEmailAddTag(val) {
@@ -1645,6 +1923,10 @@ function openBlackListForm() {
   blackFormShow.value = true
 }
 
+function openAnonymousReceiveBlacklist() {
+  anonymousReceiveBlacklistShow.value = true
+}
+
 function openAiCodeFilter() {
   aiCodeFilterShow.value = true
 }
@@ -1690,8 +1972,28 @@ function change(e) {
 
 function changeField(key, value) {
   if (!settingReady.value || settingLoading.value) return
+  backup = JSON.stringify(setting.value)
   setting.value[key] = value
   editSetting({[key]: value}, false)
+}
+
+function normalizeAnonymousReceiveCount(value) {
+  const count = Number(value)
+  if (count === -1) {
+    return -1
+  }
+  if (Number.isNaN(count)) {
+    return 10
+  }
+  return Math.min(Math.max(count, 0), 50)
+}
+
+function normalizeAnonymousReceiveDays(value) {
+  const days = Number(value)
+  if (Number.isNaN(days) || days < 0) {
+    return 0
+  }
+  return Math.min(days, 365)
 }
 
 function saveTitle() {
@@ -1706,11 +2008,14 @@ function jump(href) {
 }
 
 function editSetting(settingForm, refreshStatus = true) {
-  if (settingLoading.value) return
+  if (settingLoading.value) {
+    queuedSettingForm = {...(queuedSettingForm || {}), ...settingForm}
+    queuedSettingRefreshStatus = queuedSettingRefreshStatus || refreshStatus
+    return
+  }
   settingLoading.value = true
 
   settingSet(settingForm).then(() => {
-    settingLoading.value = false
     ElMessage({
       message: t('saveSuccessMsg'),
       type: "success",
@@ -1735,17 +2040,33 @@ function editSetting(settingForm, refreshStatus = true) {
     noticePopupShow.value = false
     addS3Show.value = false
     emailPrefixShow.value = false
+    anonymousReceiveBlacklistShow.value = false
     aiCodeFilterShow.value = false
     autoCleanShow.value = false
     oauthSettingShow.value = false
   }).catch((e) => {
     loginOpacity.value = setting.value.loginOpacity
     setting.value = {...setting.value, ...JSON.parse(backup)}
+    anonymousReceiveCount.value = normalizeAnonymousReceiveCount(setting.value.anonymousReceiveCount)
+    anonymousReceiveDays.value = normalizeAnonymousReceiveDays(setting.value.anonymousReceiveDays)
+    resetAnonymousReceiveDomains()
+    resetAnonymousReceiveBlacklist()
   }).finally(() => {
     settingLoading.value = false
     clearS3Loading.value = false
+    if (queuedSettingForm) {
+      const nextForm = queuedSettingForm
+      const nextRefreshStatus = queuedSettingRefreshStatus
+      queuedSettingForm = null
+      queuedSettingRefreshStatus = false
+      nextTick(() => editSetting(nextForm, nextRefreshStatus))
+    }
   })
 }
+
+onUnmounted(() => {
+  saveAnonymousReceiveSettings.flush()
+})
 </script>
 
 <style scoped lang="scss">
