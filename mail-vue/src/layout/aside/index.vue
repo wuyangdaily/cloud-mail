@@ -30,6 +30,10 @@
           <Icon icon="solar:star-line-duotone" width="20" height="20" />
           <span class="menu-name" style="margin-left: 16px">{{$t('starred')}}</span>
         </el-menu-item>
+        <el-menu-item v-if="anonymousReceiveEnabled" @click="router.push({name: 'publicInbox'})" index="public-inbox">
+          <Icon icon="ri:spy-line" width="20" height="20" />
+          <span class="menu-name" style="margin-left: 16px">{{$t('anonymousReceive')}}</span>
+        </el-menu-item>
         <el-menu-item @click="router.push({name: 'setting'})" index="setting"
                       :class="route.meta.name === 'setting' ? 'choose-item' : ''">
           <Icon icon="fluent:settings-48-regular" width="20" height="20" />
@@ -86,6 +90,7 @@ const uiStore = useUiStore();
 const route = useRoute();
 const logoUrl = `${import.meta.env.BASE_URL}mail.png`
 const titleUsesDisplayFont = computed(() => !/\p{Script=Han}/u.test(settingStore.settings.title || ''))
+const anonymousReceiveEnabled = computed(() => settingStore.settings.anonymousReceive === 0)
 
 function openCompose() {
   uiStore.writerRef.open()
