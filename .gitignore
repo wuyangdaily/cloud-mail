@@ -26,3 +26,8 @@ mail-vue/dist
 .wrangler
 .venv
 git-tools.js
+
+# Local browser verification artifacts (public-inbox feature)
+.playwright-mcp/
+public-inbox-dialog.png
+public-inbox-requests.txt

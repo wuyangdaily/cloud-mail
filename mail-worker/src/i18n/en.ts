@@ -78,6 +78,8 @@ const en = {
 	noDomainPermReg: "No permission to register this domain email",
 	noDomainPermRegKey: "Registration code not valid for this domain",
 	noDomainPermSend: "No permission to send from this domain email",
+	anonymousReceiveClosed: 'Anonymous inbox is disabled',
+	anonymousReceiveBlocked: 'This mailbox is blocked from anonymous access',
 	perms: {
 		"邮件": "Emails",
 		"邮件发送": "Send email",

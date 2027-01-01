@@ -16,6 +16,7 @@ const exclude = [
 	'/register',
 	'/setting/websiteConfig',
 	'/webhooks',
+	'/public-inbox',
 	'/telegram',
 	'/test',
 	'/oauth'

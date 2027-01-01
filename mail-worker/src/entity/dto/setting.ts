@@ -11,6 +11,8 @@ export const settingDto = createUpdateSchema(setting).extend({
 	loginOpacity: z.number().nullable().optional(),
 	resendTokens: z.record(z.string(), z.string()).optional(),
 	emailPrefixFilter: filters.optional(),
+	anonymousReceiveBlacklist: filters.optional(),
+	anonymousReceiveDomains: filters.optional(),
 	aiCodeFilter: filters.optional(),
 	autoRefresh: integer.transform(value =>
 		value === settingConst.autoRefresh.CLOSE ? settingConst.autoRefresh.CLOSE : settingConst.autoRefresh.OPEN

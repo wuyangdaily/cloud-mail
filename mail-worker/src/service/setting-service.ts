@@ -28,16 +28,63 @@ function isDefaultNotice(content: string) {
 
 const settingService = {
 
+	// 匿名收件列由 anonInbox 迁移创建，旧库缺列时先补齐再读。
+	async ensureAnonymousReceiveColumns(): Promise<void> {
+		const statements = [
+			`ALTER TABLE setting ADD COLUMN anonymous_receive INTEGER NOT NULL DEFAULT 0;`,
+			`ALTER TABLE setting ADD COLUMN anonymous_receive_count INTEGER NOT NULL DEFAULT 10;`,
+			`ALTER TABLE setting ADD COLUMN anonymous_receive_days INTEGER NOT NULL DEFAULT 0;`,
+			`ALTER TABLE setting ADD COLUMN anonymous_receive_refresh INTEGER NOT NULL DEFAULT 10;`,
+			`ALTER TABLE setting ADD COLUMN anonymous_receive_blacklist TEXT NOT NULL DEFAULT '';`,
+			`ALTER TABLE setting ADD COLUMN anonymous_receive_registered_user INTEGER NOT NULL DEFAULT 0;`,
+			`ALTER TABLE setting ADD COLUMN anonymous_receive_domains TEXT NOT NULL DEFAULT '';`
+		];
+		for (const sql of statements) {
+			try {
+				await env().db.prepare(sql).run();
+			} catch (e) {
+				if (!/duplicate column name|already exists/i.test((e as Error).message || '')) {
+					throw e;
+				}
+			}
+		}
+	},
+
+	// 旧缓存或旧库读出的设置可能缺匿名收件字段，统一补默认值。
+	normalize<T extends Partial<CachedSettingVo>>(settingRow: T): T {
+		settingRow.anonymousReceive ??= settingConst.anonymousReceive.OPEN;
+		settingRow.anonymousReceiveCount ??= 10;
+		settingRow.anonymousReceiveDays ??= 0;
+		settingRow.anonymousReceiveRefresh ??= 10;
+		settingRow.anonymousReceiveBlacklist ??= '';
+		settingRow.anonymousReceiveRegisteredUser ??= settingConst.anonymousReceive.OPEN;
+		settingRow.anonymousReceiveDomains ??= '';
+		return settingRow;
+	},
+
 	// 从数据库刷新配置缓存。
 	async refresh(): Promise<RuntimeSettingVo> {
-		const [row, cached] = await Promise.all([
-			db().select().from(setting).get(),
-			kv().get<CachedSettingVo>(KvConst.SETTING, { type: 'json' })
-		]);
+		let row;
+		let cached;
+		try {
+			[row, cached] = await Promise.all([
+				db().select().from(setting).get(),
+				kv().get<CachedSettingVo>(KvConst.SETTING, { type: 'json' })
+			]);
+		} catch (e) {
+			if (!/anonymous_receive/i.test((e as Error).message || '')) {
+				throw e;
+			}
+			await this.ensureAnonymousReceiveColumns();
+			[row, cached] = await Promise.all([
+				db().select().from(setting).get(),
+				kv().get<CachedSettingVo>(KvConst.SETTING, { type: 'json' })
+			]);
+		}
 		if (!row) {
 			throw new BizError(t('notExist'));
 		}
-		const settingRow: CachedSettingVo = { ...row, resendTokens: JSON.parse(row.resendTokens), version: constant.SETTING_VERSION };
+		const settingRow: CachedSettingVo = this.normalize({ ...row, resendTokens: JSON.parse(row.resendTokens), version: constant.SETTING_VERSION });
 		settingRow.r2Domain = '';
 		settingRow.admin = cached?.admin;
 		await this.syncAdmin(settingRow);
@@ -107,6 +154,7 @@ const settingService = {
 			projectLink = true
 		}
 
+		this.normalize(setting);
 		setting.loginVerify ??= settingConst.loginVerify.CLOSE;
 		setting.loginVerifyCount ??= 1;
 
@@ -166,6 +214,25 @@ const settingService = {
 
 	// 更新设置并刷新缓存。
 	async set(params: SettingDto): Promise<void> {
+		if (
+			params.anonymousReceive !== undefined ||
+			params.anonymousReceiveCount !== undefined ||
+			params.anonymousReceiveDays !== undefined ||
+			params.anonymousReceiveRefresh !== undefined ||
+			params.anonymousReceiveBlacklist !== undefined ||
+			params.anonymousReceiveRegisteredUser !== undefined ||
+			params.anonymousReceiveDomains !== undefined
+		) {
+			await this.ensureAnonymousReceiveColumns();
+		}
+		if (params.anonymousReceiveCount !== undefined) {
+			const count = Number(params.anonymousReceiveCount);
+			params.anonymousReceiveCount = count === -1 ? -1 : Math.min(Math.max(Number.isNaN(count) ? 10 : count, 0), 50);
+		}
+		if (params.anonymousReceiveDays !== undefined) {
+			const days = Number(params.anonymousReceiveDays);
+			params.anonymousReceiveDays = Math.min(Math.max(Number.isNaN(days) ? 0 : days, 0), 365);
+		}
 		const days = params.trashCleanDays;
 		if (days !== undefined && (!Number.isSafeInteger(days) || days < 0 || days > 3650)) {
 			throw new BizError(t('invalidTrashCleanDays'));
@@ -284,7 +351,15 @@ const settingService = {
 			googleClientId: settingRow.googleClientId,
 			googleSwitch: settingRow.googleSwitch,
 			minEmailPrefix: settingRow.minEmailPrefix,
-			projectLink: settingRow.projectLink
+			projectLink: settingRow.projectLink,
+			anonymousReceive: settingRow.anonymousReceive,
+			anonymousReceiveCount: settingRow.anonymousReceiveCount,
+			anonymousReceiveDays: settingRow.anonymousReceiveDays,
+			anonymousReceiveRefresh: settingRow.anonymousReceiveRefresh,
+			anonymousReceiveRegisteredUser: settingRow.anonymousReceiveRegisteredUser,
+			anonymousReceiveDomains: settingRow.anonymousReceiveDomains
+				? settingRow.anonymousReceiveDomains.split(',').filter(Boolean).map(item => item.startsWith('@') ? item : `@${item}`)
+				: settingRow.domainList
 		};
 	},
 

@@ -70,7 +70,7 @@ function handleCommand(command: number | 'create') {
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
-  max-height: min(360px, 65vh);
+  max-height: min(360px, 65dvh);
 }
 
 .move-menu > .folder-list {

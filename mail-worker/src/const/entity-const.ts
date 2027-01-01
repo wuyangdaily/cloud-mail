@@ -135,6 +135,10 @@ export const settingConst = {
 	registerVerify: verifyMode,
 	loginVerify: verifyMode,
 	addEmailVerify: verifyMode,
+	anonymousReceive: {
+		OPEN: 0,
+		CLOSE: 1,
+	},
 	forwardStatus: {
 		OPEN: 0,
 		CLOSE: 1,

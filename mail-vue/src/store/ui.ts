@@ -15,7 +15,6 @@ export const useUiStore = defineStore('ui', {
     state: () => ({
         asideShow: window.innerWidth > 1024,
         // null 表示用户尚未选择，按当前页面决定是否展开。
-        moreOpen: null as boolean | null,
         foldersOpen: null as boolean | null,
         folderEditor: { open: false, id: null as number | null, name: '', emailIds: [] as number[] },
         accountShow: false,
@@ -45,6 +44,6 @@ export const useUiStore = defineStore('ui', {
         }
     },
     persist: {
-        pick: ['accountShow', 'dark', 'moreOpen', 'foldersOpen'],
+        pick: ['accountShow', 'dark', 'foldersOpen'],
     },
 })

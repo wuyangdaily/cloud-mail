@@ -58,6 +58,12 @@
             <Icon v-else :icon="p.icon" width="18" height="18" style="margin-right: 10px" />
             {{ p.label }}
           </el-button>
+          <div v-if="anonymousReceiveEnabled" class="public-inbox-link">
+            <span>{{ $t('anonymousReceiveLoginHint') }}</span>
+            <el-link type="primary" :underline="false" @click="openPublicInbox">
+              {{ $t('anonymousReceiveLoginLink') }}
+            </el-link>
+          </div>
         </div>
         <div v-show="show !== 'login'">
           <el-input :class="!hideLoginDomain ? 'email-input' : ''" v-model="registerForm.email" type="text" :placeholder="$t('emailAccount')"
@@ -316,6 +322,7 @@ const loginOpacity = computed(() => {
 })
 
 const hideLoginDomain = computed(() => settingStore.settings.loginDomain === settingConst.loginDomain.HIDE)
+const anonymousReceiveEnabled = computed(() => settingStore.settings.anonymousReceive === 0)
 
 const background = computed(() => {
 
@@ -355,6 +362,10 @@ const loginFns = {
   linuxdo: oauthLinuxDoLogin,
   github: oauthGithubLogin,
   google: oauthGoogleLogin,
+}
+
+function openPublicInbox() {
+  router.push('/public-inbox')
 }
 
 oauthGetUser();
@@ -651,7 +662,8 @@ function submitRegister() {
 .form-wrapper {
   position: fixed;
   right: 0;
-  height: 100%;
+  top: 0;
+  height: 100dvh;
   z-index: 10;
   display: flex;
   align-items: center;
@@ -714,6 +726,16 @@ function submitRegister() {
     }
   }
 
+  .public-inbox-link {
+    margin-top: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    font-size: 13px;
+    color: var(--el-text-color-secondary);
+  }
+
   :deep(.el-input__wrapper) {
     border-radius: 6px;
     background: var(--el-bg-color);
@@ -737,6 +759,12 @@ function submitRegister() {
 
 :deep(.el-select-dropdown__item) {
   padding: 0 10px;
+}
+
+@media (max-width: 767px) {
+  :deep(.el-input__inner) {
+    font-size: 16px;
+  }
 }
 
 :deep(.bind-dialog) {
@@ -844,7 +872,7 @@ function submitRegister() {
   position: relative;
   background: linear-gradient(to bottom, #2980b9, #6dd5fa, #fff);
   font: 100% Arial, sans-serif;
-  height: 100%;
+  height: 100dvh;
   margin: 0;
   padding: 0;
   overflow-x: hidden;

@@ -47,7 +47,7 @@
         </el-table-column>
       </el-table>
     </el-scrollbar>
-    <el-dialog top="5vh" class="dialog" v-model="roleFormShow" @closed="resetForm">
+    <el-dialog top="5dvh" class="dialog" v-model="roleFormShow" @closed="resetForm">
       <template #header>
         <span style="font-size: 18px">{{ dialogType.title }}</span>
         <el-popover

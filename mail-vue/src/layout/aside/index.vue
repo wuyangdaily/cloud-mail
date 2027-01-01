@@ -30,24 +30,20 @@
           <Icon icon="solar:star-line-duotone" width="20" height="20" />
           <span class="menu-name" style="margin-left: 16px">{{$t('starred')}}</span>
         </el-menu-item>
-        <button class="el-menu-item more-toggle" type="button"
-                :aria-expanded="moreOpen" aria-controls="more-menu" @click="moreOpen = !moreOpen">
-          <Icon :icon="moreOpen ? 'akar-icons:triangle-down-fill' : 'akar-icons:triangle-right-fill'"
-                width="16" height="16" aria-hidden="true" />
-          <span class="menu-name">{{ $t(moreOpen ? 'collapse' : 'more') }}</span>
-        </button>
-        <div id="more-menu" v-show="moreOpen">
-          <el-menu-item @click="router.push({name: 'trash'})" index="trash"
-                        :class="route.meta.name === 'trash' ? 'choose-item' : ''">
-            <Icon style="margin-left: 2px" icon="uiw:delete" width="17" height="17" />
-            <span class="menu-name" style="margin-left: 17px">{{$t('trash')}}</span>
-          </el-menu-item>
-          <el-menu-item @click="router.push({name: 'setting'})" index="setting"
-                        :class="route.meta.name === 'setting' ? 'choose-item' : ''">
-            <Icon icon="fluent:settings-48-regular" width="20" height="20" />
-            <span class="menu-name" style="margin-left: 16px">{{$t('settings')}}</span>
-          </el-menu-item>
-        </div>
+        <el-menu-item v-if="anonymousReceiveEnabled" @click="router.push({name: 'publicInbox'})" index="public-inbox">
+          <Icon icon="ri:spy-line" width="20" height="20" />
+          <span class="menu-name" style="margin-left: 16px">{{$t('anonymousReceive')}}</span>
+        </el-menu-item>
+        <el-menu-item @click="router.push({name: 'setting'})" index="setting"
+                      :class="route.meta.name === 'setting' ? 'choose-item' : ''">
+          <Icon icon="fluent:settings-48-regular" width="20" height="20" />
+          <span class="menu-name" style="margin-left: 16px">{{$t('settings')}}</span>
+        </el-menu-item>
+        <el-menu-item @click="router.push({name: 'trash'})" index="trash"
+                      :class="route.meta.name === 'trash' ? 'choose-item' : ''">
+          <Icon style="margin-left: 2px" icon="uiw:delete" width="17" height="17" />
+          <span class="menu-name" style="margin-left: 17px">{{$t('trash')}}</span>
+        </el-menu-item>
         <div class="folder-row folder-heading">
           <button class="el-menu-item more-toggle" type="button" :aria-expanded="foldersOpen"
                   aria-controls="folder-menu" @click="foldersOpen = !foldersOpen">
@@ -150,10 +146,6 @@ import {useUiStore} from "@/store/ui";
 const settingStore = useSettingStore();
 const uiStore = useUiStore();
 const route = useRoute();
-const moreOpen = computed({
-  get: () => uiStore.moreOpen ?? ['trash', 'setting'].includes(String(route.name)),
-  set: value => { uiStore.moreOpen = value }
-})
 const {t} = useI18n()
 const emailStore = useEmailStore()
 const foldersOpen = computed({
@@ -251,6 +243,7 @@ async function folderCommand(item: FolderRow, command: 'edit' | 'up' | 'down' | 
 
 const logoUrl = `${import.meta.env.BASE_URL}mail.png`
 const titleUsesDisplayFont = computed(() => !/\p{Script=Han}/u.test(settingStore.settings.title || ''))
+const anonymousReceiveEnabled = computed(() => settingStore.settings.anonymousReceive === 0)
 
 function openCompose() {
   uiStore.writerRef?.open()

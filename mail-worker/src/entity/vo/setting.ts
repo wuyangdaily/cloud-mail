@@ -33,4 +33,9 @@ export type WebsiteConfigVo = Pick<SettingVo,
 	| 'noticePosition' | 'noticeWidth' | 'noticeOffset' | 'notice' | 'loginDomain'
 	| 'linuxdoClientId' | 'linuxdoSwitch' | 'githubClientId' | 'githubSwitch'
 	| 'googleClientId' | 'googleSwitch' | 'minEmailPrefix' | 'projectLink'
->;
+	| 'anonymousReceive' | 'anonymousReceiveCount' | 'anonymousReceiveDays'
+	| 'anonymousReceiveRefresh' | 'anonymousReceiveRegisteredUser'
+> & {
+	// 公开配置把匿名收件域名展开为数组，后台配置仍是逗号分隔字符串。
+	anonymousReceiveDomains: string[];
+};

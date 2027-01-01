@@ -10,6 +10,9 @@ export type SettingUpdate = input<typeof settingDto>;
 
 export interface SettingState {
   domainList: SettingVo["domainList"];
-  settings: Partial<SettingVo>;
+  // 公开配置的匿名收件域名是数组，后台配置是逗号分隔字符串。
+  settings: Partial<Omit<SettingVo, "anonymousReceiveDomains">> & {
+    anonymousReceiveDomains?: string | string[];
+  };
   lang: Language | "";
 }

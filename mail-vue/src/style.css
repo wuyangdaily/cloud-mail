@@ -114,7 +114,7 @@ button, input, select, textarea {
 
 .tox .tox-dialog__body-content {
     overflow: initial !important;
-    max-height: min(850px, calc(100vh - 110px)) !important;
+    max-height: min(850px, calc(100dvh - 110px)) !important;
     @media (max-width: 1024px) {
         box-sizing: initial !important;
         max-height: min(850px, calc(100% - 40px)) !important;

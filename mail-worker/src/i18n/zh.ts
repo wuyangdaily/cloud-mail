@@ -78,6 +78,8 @@ const zh = {
 	noDomainPermReg: '你没有权限注册该域名邮箱',
 	noDomainPermRegKey: '你的注册码没有权限注册该域名邮箱',
 	noDomainPermSend: '你没有权限使用该域名邮箱发送邮件',
+	anonymousReceiveClosed: '匿名收件已关闭',
+	anonymousReceiveBlocked: '该邮箱禁止匿名访问',
 	perms: {
 		"邮件": "邮件",
 		"邮件发送": "邮件发送",
